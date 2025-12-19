@@ -29,6 +29,21 @@ This application includes an "Atlas-like" persistent AI sidebar.
   - **Auto-saves** changes and guides you to the result.
 - **Interactive Sidebar**: Chat with the agent to "Summarize this page" or "Create a task".
 - **Mock Mode**: Works without an expensive LLM API key for testing (responds to keywords like "作成", "要約").
+- **Real LLM (Gemini)**: Connects to Google's Gemini API for real intelligence.
+
+## 🔑 LLM Setup (Gemini)
+1. Get an API Key from [Google AI Studio](https://aistudio.google.com/).
+2. Create or edit `.env`:
+   ```bash
+   LLM_PROVIDER=gemini
+   GEMINI_API_KEY=your_api_key_here
+   GEMINI_MODEL=gemini-1.5-flash
+   ```
+3. Restart the backend:
+   ```bash
+   docker compose up -d backend
+   ```
+> **Note**: Gemini 1.5 Flash has a free tier, but be aware of rate limits. If the API returns 429 (Too Many Requests) or fails, the app may fallback or show an error.
 
 ## 🏗 Architecture
 - **Frontend**: React + Vite (TypeScript)

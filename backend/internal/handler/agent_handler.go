@@ -1,40 +1,17 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
-	"math/rand"
 	"net/http"
 	"os"
-	"strings"
-	"time"
+
+	"todo-backend/internal/llm"
 )
 
 type AgentRequest struct {
-	Messages    []Message `json:"messages"`
-	PageContext Context   `json:"page_context"`
-}
-
-type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
-
-type Context struct {
-	Route            string      `json:"route"`
-	UITitle          string      `json:"ui_title"`
-	Entity           interface{} `json:"entity"`
-	AvailableActions []string    `json:"available_actions"`
-}
-
-type AgentResponse struct {
-	AssistantMessage string   `json:"assistant_message"`
-	ProposedActions  []Action `json:"proposed_actions"`
-}
-
-type Action struct {
-	Type        string      `json:"type"`
-	Description string      `json:"description"`
-	Payload     interface{} `json:"payload"`
+	Messages    []llm.Message `json:"messages"`
+	PageContext llm.Context   `json:"page_context"`
 }
 
 func AgentChatHandler(w http.ResponseWriter, r *http.Request) {
@@ -49,59 +26,30 @@ func AgentChatHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	apiKey := os.Getenv("LLM_API_KEY")
+	// Determine Provider
+	// In a real app, this might be initialized once at startup and injected.
+	// For simplicity here, we select it per request or rely on lightweight initialization.
+	var provider llm.Provider
 
-	if apiKey == "" {
-		// MOCK RESPONSE
-		handleMockResponse(w, req)
+	llmProvider := os.Getenv("LLM_PROVIDER")
+	geminiKey := os.Getenv("GEMINI_API_KEY")
+
+	// Logic: If provider is 'gemini' AND key is present, use Gemini. Otherwise Mock.
+	if llmProvider == "gemini" && geminiKey != "" {
+		model := os.Getenv("GEMINI_MODEL")
+		provider = llm.NewGeminiProvider(geminiKey, model)
+	} else {
+		provider = llm.NewMockProvider()
+	}
+
+	// Generate Response
+	ctx := context.Background()
+	resp, err := provider.GenerateResponse(ctx, req.Messages, req.PageContext)
+	if err != nil {
+		// Log error internally in a real app
+		http.Error(w, "Agent generation failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-
-	// TODO: Real LLM Call
-	http.Error(w, "Real LLM not implemented yet", http.StatusNotImplemented)
-}
-
-func handleMockResponse(w http.ResponseWriter, req AgentRequest) {
-	// Simple keyword matching for mock
-	lastMsg := ""
-	if len(req.Messages) > 0 {
-		lastMsg = strings.ToLower(req.Messages[len(req.Messages)-1].Content)
-	}
-
-	resp := AgentResponse{
-		ProposedActions: []Action{},
-	}
-
-	if strings.Contains(lastMsg, "要約") || strings.Contains(lastMsg, "summary") {
-		resp.AssistantMessage = "現在のページは「" + req.PageContext.UITitle + "」です。文脈情報に基づき要約しました。"
-	} else if strings.Contains(lastMsg, "作って") || strings.Contains(lastMsg, "作成") || strings.Contains(lastMsg, "create") {
-		resp.AssistantMessage = "新しいタスクの作成を提案します。"
-		resp.ProposedActions = append(resp.ProposedActions, Action{
-			Type:        "create_task",
-			Description: "タスク「AIからの提案」を作成",
-			Payload: map[string]interface{}{
-				"title":       "AIからの提案タスク",
-				"status":      "未着手",
-				"description": "# 自動生成\nこれはAIが提案したタスクです。",
-			},
-		})
-	} else if strings.Contains(lastMsg, "進行中") {
-		resp.AssistantMessage = "ステータスを進行中に変更しますか？"
-		// Assuming we are in edit mode or have an ID in context
-		resp.ProposedActions = append(resp.ProposedActions, Action{
-			Type:        "update_task",
-			Description: "ステータスを進行中に変更",
-			Payload: map[string]interface{}{
-				"status": "進行中",
-			},
-		})
-	} else {
-		resp.AssistantMessage = "すみません、よくわかりませんでした。「要約」や「タスク作成」と話しかけてください。" +
-			"\n(Current Context: " + req.PageContext.Route + ")"
-	}
-
-	// Simulate network delay
-	time.Sleep(time.Duration(500+rand.Intn(1000)) * time.Millisecond)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
