@@ -10,7 +10,9 @@ export interface PageContextState {
     uiTitle: string;
     entity: PageEntity | null;
     availableActions: string[];
+    isSidebarOpen: boolean;
     setPageContext: (ctx: Partial<PageContextState>) => void;
+    toggleSidebar: () => void;
 }
 
 const defaultState: PageContextState = {
@@ -18,25 +20,36 @@ const defaultState: PageContextState = {
     uiTitle: '',
     entity: null,
     availableActions: [],
+    isSidebarOpen: true,
     setPageContext: () => { },
+    toggleSidebar: () => { },
 };
 
 const PageContext = createContext<PageContextState>(defaultState);
 
 export function PageContextProvider({ children }: { children: ReactNode }) {
-    const [state, setState] = useState<Omit<PageContextState, 'setPageContext'>>({
+    const [state, setState] = useState<Omit<PageContextState, 'setPageContext' | 'toggleSidebar'>>({
         route: '',
         uiTitle: '',
         entity: null,
         availableActions: [],
+        isSidebarOpen: localStorage.getItem('agent_sidebar_open') !== 'false',
     });
 
     const setPageContext = (ctx: Partial<PageContextState>) => {
         setState((prev) => ({ ...prev, ...ctx }));
     };
 
+    const toggleSidebar = () => {
+        setState((prev) => {
+            const newState = !prev.isSidebarOpen;
+            localStorage.setItem('agent_sidebar_open', String(newState));
+            return { ...prev, isSidebarOpen: newState };
+        });
+    };
+
     return (
-        <PageContext.Provider value={{ ...state, setPageContext }}>
+        <PageContext.Provider value={{ ...state, setPageContext, toggleSidebar }}>
             {children}
         </PageContext.Provider>
     );

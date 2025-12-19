@@ -7,13 +7,14 @@ import { ActionCard } from './ActionCard';
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:18080';
 
 export function AgentSidebar() {
-    const { uiTitle, route } = usePageContext();
+    const { uiTitle, route, isSidebarOpen, toggleSidebar } = usePageContext();
     const navigate = useNavigate();
     const { sendMessage, loading } = useAgent();
 
     const [messages, setMessages] = useState<{ role: 'user' | 'assistant', content: string }[]>([]);
     const [input, setInput] = useState('');
     const [pendingActions, setPendingActions] = useState<Action[]>([]);
+    const [executingAction, setExecutingAction] = useState<Action | null>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
     const scrollToBottom = () => {
@@ -46,20 +47,20 @@ export function AgentSidebar() {
     };
 
     const executeAction = async (action: Action) => {
+        if (executingAction) return; // Guard
+        setExecutingAction(action);
+
         try {
             let res;
             switch (action.type) {
                 case 'create_task':
-                    res = await fetch(`${API_BASE_URL}/todos`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(action.payload),
+                    setPendingActions(prev => prev.filter(a => a !== action));
+                    navigate('/create', {
+                        state: {
+                            agentDraft: action.payload,
+                            autoSave: true
+                        }
                     });
-                    if (res.ok) {
-                        alert('タスクを作成しました');
-                        if (route === 'tasks:list') window.location.reload();
-                        else navigate('/');
-                    }
                     break;
 
                 case 'update_task':
@@ -83,9 +84,6 @@ export function AgentSidebar() {
                     break;
 
                 case 'summarize_page':
-                    // Client side action logic if needed, but usually handled by AI message.
-                    // Maybe invalid action type for client execution?
-                    // Actually, summarize is just a request.
                     break;
 
                 default:
@@ -96,13 +94,19 @@ export function AgentSidebar() {
 
         } catch (err: any) {
             alert(`実行エラー: ${err.message}`);
+        } finally {
+            setExecutingAction(null);
         }
     };
 
     return (
-        <div className="agent-sidebar">
+        <div className={`agent-sidebar ${isSidebarOpen ? 'open' : ''}`}>
+            {/* Headers ... */}
             <div className="sidebar-header">
-                <h2>AIアシスタント</h2>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <h2>AIアシスタント</h2>
+                    <button onClick={toggleSidebar} style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '1.5rem', cursor: 'pointer', padding: '0 0.5rem' }}>×</button>
+                </div>
                 <div className="context-badge">
                     <span className="context-route">{route || 'Home'}</span>
                     <span className="context-title">{uiTitle || 'No Context'}</span>
@@ -128,8 +132,10 @@ export function AgentSidebar() {
                         action={action}
                         onExecute={() => executeAction(action)}
                         onCancel={() => setPendingActions(prev => prev.filter(a => a !== action))}
+                        disabled={executingAction !== null}
                     />
                 ))}
+                {/* ... */}
 
                 {messages.length === 0 && !loading && (
                     <div className="empty-chat">
