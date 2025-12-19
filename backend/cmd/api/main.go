@@ -27,7 +27,7 @@ func main() {
 	}
 
 	repo := repository.NewTodoRepository(dbConn)
-	handler := handler.NewTodoHandler(repo)
+	todoHandler := handler.NewTodoHandler(repo)
 
 	// Middleware for CORS
 	corsMiddleware := func(next http.Handler) http.Handler {
@@ -51,11 +51,13 @@ func main() {
 		w.Write([]byte("OK"))
 	})
 
+	mux.HandleFunc("/agent/chat", handler.AgentChatHandler)
+
 	mux.HandleFunc("/todos", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			handler.GetTodos(w, r)
+			todoHandler.GetTodos(w, r)
 		} else if r.Method == http.MethodPost {
-			handler.CreateTodo(w, r)
+			todoHandler.CreateTodo(w, r)
 		} else {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
@@ -63,11 +65,11 @@ func main() {
 
 	mux.HandleFunc("/todos/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			handler.GetTodo(w, r)
+			todoHandler.GetTodo(w, r)
 		} else if r.Method == http.MethodPatch || r.Method == http.MethodPut {
-			handler.UpdateTodo(w, r)
+			todoHandler.UpdateTodo(w, r)
 		} else if r.Method == http.MethodDelete {
-			handler.DeleteTodo(w, r)
+			todoHandler.DeleteTodo(w, r)
 		} else {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}

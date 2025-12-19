@@ -1,15 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Todo } from '../types';
+import { usePageContext } from '../contexts/PageContext';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:18080';
 
 export function TaskList() {
+    const { setPageContext } = usePageContext();
     const [todos, setTodos] = useState<Todo[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
+        setPageContext({
+            route: 'tasks:list',
+            uiTitle: 'タスク一覧',
+            availableActions: ['create_task', 'summarize_page'],
+        });
         fetchTodos();
     }, []);
 
@@ -19,6 +26,15 @@ export function TaskList() {
             if (!res.ok) throw new Error('取得に失敗しました');
             const data = await res.json();
             setTodos(data);
+            setPageContext({
+                entity: {
+                    type: 'list',
+                    data: {
+                        count: data.length,
+                        top_items: data.slice(0, 10).map((t: Todo) => ({ id: t.id, title: t.title, status: t.status }))
+                    }
+                }
+            });
         } catch (err: any) {
             setError(err.message);
         } finally {

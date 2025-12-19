@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Markdown from 'react-markdown';
 import { Todo, STATUS_OPTIONS } from '../types';
+import { usePageContext } from '../contexts/PageContext';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:18080';
 
@@ -9,6 +10,7 @@ export function TaskForm() {
     const { id } = useParams();
     const navigate = useNavigate();
     const isEdit = Boolean(id);
+    const { setPageContext } = usePageContext();
 
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
@@ -16,6 +18,16 @@ export function TaskForm() {
     const [loading, setLoading] = useState(false);
     const [initialLoading, setInitialLoading] = useState(isEdit);
     const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        const route = isEdit ? 'tasks:edit' : 'tasks:new';
+        const uiTitle = isEdit ? 'タスク編集' : '新規作成';
+        const actions = isEdit
+            ? ['update_task', 'delete_task', 'summarize_page']
+            : ['create_task', 'summarize_page'];
+
+        setPageContext({ route, uiTitle, availableActions: actions });
+    }, [isEdit]);
 
     useEffect(() => {
         if (isEdit && id) {
@@ -31,6 +43,13 @@ export function TaskForm() {
             setTitle(data.title);
             setDescription(data.description);
             setStatus(data.status);
+
+            setPageContext({
+                entity: {
+                    type: 'edit',
+                    data: { id: data.id, title: data.title, status: data.status, description_len: data.description.length }
+                }
+            });
         } catch (err: any) {
             setError(err.message);
         } finally {
