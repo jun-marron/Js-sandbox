@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import Markdown from 'react-markdown';
 import { Todo, STATUS_OPTIONS } from '../types';
+import { usePageContext } from '../contexts/PageContext';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:18080';
 
 export function TaskForm() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
     const isEdit = Boolean(id);
+    const { setPageContext } = usePageContext();
 
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
@@ -16,6 +19,41 @@ export function TaskForm() {
     const [loading, setLoading] = useState(false);
     const [initialLoading, setInitialLoading] = useState(isEdit);
     const [error, setError] = useState<string | null>(null);
+    const [isAgentAction, setIsAgentAction] = useState(false);
+
+    // Agent Auto-Fill Effect
+    useEffect(() => {
+        let timeoutId: NodeJS.Timeout;
+
+        if (!isEdit && location.state?.agentDraft) {
+            const draft = location.state.agentDraft;
+            setTitle(draft.title || '');
+            setDescription(draft.description || '');
+            if (draft.status) setStatus(draft.status);
+            setIsAgentAction(true);
+
+            if (location.state.autoSave) {
+                // Visual delay then save
+                timeoutId = setTimeout(() => {
+                    handleSubmit(null, draft);
+                }, 1500);
+            }
+        }
+
+        return () => {
+            if (timeoutId) clearTimeout(timeoutId);
+        };
+    }, [location.state]);
+
+    useEffect(() => {
+        const route = isEdit ? 'tasks:edit' : 'tasks:new';
+        const uiTitle = isEdit ? 'タスク編集' : '新規作成';
+        const actions = isEdit
+            ? ['update_task', 'delete_task', 'summarize_page']
+            : ['create_task', 'summarize_page'];
+
+        setPageContext({ route, uiTitle, availableActions: actions });
+    }, [isEdit]);
 
     useEffect(() => {
         if (isEdit && id) {
@@ -31,6 +69,13 @@ export function TaskForm() {
             setTitle(data.title);
             setDescription(data.description);
             setStatus(data.status);
+
+            setPageContext({
+                entity: {
+                    type: 'edit',
+                    data: { id: data.id, title: data.title, status: data.status, description_len: data.description.length }
+                }
+            });
         } catch (err: any) {
             setError(err.message);
         } finally {
@@ -38,9 +83,11 @@ export function TaskForm() {
         }
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!title.trim()) {
+    const handleSubmit = async (e: React.FormEvent | null, overrideData?: any) => {
+        if (e) e.preventDefault();
+        const data = overrideData || { title, description, status };
+
+        if (!data.title?.trim()) {
             setError('タイトルは必須です');
             return;
         }
@@ -55,16 +102,16 @@ export function TaskForm() {
             const res = await fetch(url, {
                 method,
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title, description, status }),
+                body: JSON.stringify(data),
             });
 
             if (!res.ok) {
                 const errData = await res.json();
-                throw new Error(errData.message || '保存に失敗しました'); // Backend returns simple strings sometimes, but handlers use http.Error which is plain text mostly unless JSON encoded manually. My handler uses http.Error for 400/500 which sends plain text, but JSON for success. Wait, my handler sends `http.Error(w, "message", ...)` which writes plain text body.
-                // Actually, for better UX I should handle plain text error response if checking content-type, but simple text is fine.
+                throw new Error(errData.message || '保存に失敗しました');
             }
 
-            navigate('/');
+            const savedTodo = await res.json();
+            navigate(`/edit/${savedTodo.id}`);
         } catch (err: any) {
             setError(err.message);
         } finally {
@@ -88,8 +135,10 @@ export function TaskForm() {
 
     if (initialLoading) return <div className="loading">ロード中...</div>;
 
+    const agentClass = isAgentAction ? 'agent-active-field' : '';
+
     return (
-        <div className="page-container">
+        <div className={`page-container ${isAgentAction ? 'agent-highlight-anim' : ''}`}>
             <header className="page-header">
                 <h1>{isEdit ? 'タスク編集' : '新規作成'}</h1>
                 <button onClick={() => navigate('/')} className="btn btn-secondary">一覧へ戻る</button>
@@ -97,11 +146,12 @@ export function TaskForm() {
 
             {error && <div className="error-message">{error}</div>}
 
-            <form onSubmit={handleSubmit} className="task-form">
+            <form onSubmit={(e) => handleSubmit(e)} className="task-form">
                 <div className="form-group">
                     <label>タイトル <span className="required">*</span></label>
                     <input
                         type="text"
+                        className={agentClass}
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
                         placeholder="タスクのタイトル"
@@ -112,6 +162,7 @@ export function TaskForm() {
                 <div className="form-group">
                     <label>ステータス <span className="required">*</span></label>
                     <select
+                        className={agentClass}
                         value={status}
                         onChange={(e) => setStatus(e.target.value as any)}
                     >
@@ -125,7 +176,7 @@ export function TaskForm() {
                     <label>詳細 (Markdown対応)</label>
                     <div className="markdown-editor">
                         <textarea
-                            className="markdown-input"
+                            className={`markdown-input ${agentClass}`}
                             value={description}
                             onChange={(e) => setDescription(e.target.value)}
                             placeholder="# 見出し&#13;&#10;- リスト&#13;&#10;詳細はここに..."
